@@ -1,5 +1,51 @@
 # Changelog
 
+## 0.15.0 — 2026-12-08
+
+### Changed
+- `Error`, `NetworkKind`, `ParseKind`, `Region`, `AlertSeverity`,
+  `WeatherCondition`, `AqiStandard`, `AqiCategory`, `UsAqiCategory` and
+  `EuAqiCategory` are `#[non_exhaustive]`. A `match` on one outside the crate
+  needs a `_` arm, nested AQI patterns included, and a later version can then
+  add a variant without breaking that match. Nothing inside the crate changes.
+  (#75)
+- A missing AQI reading is `aqi: None` with `Unknown` as its category, where
+  it was `0` and `Good`, so a missing reading no longer reads as clean air.
+  `UsAqiCategory` and `EuAqiCategory` gain `Unknown`, `standard()` still
+  reports the scale, and `from_aqi` never returns `Unknown`. A missing
+  pollutant reading is `None` instead of `0.0`. (#76)
+- MeteoAlarm alerts read the country's v1 JSON feed on every call, alongside
+  the atom feed and concurrently with it. Before, the JSON feed was read only
+  for the third filtering stage, for place names in non-Latin script; that
+  stage now uses the same body, so Latin-script locations, which made one
+  MeteoAlarm request, now make two. The JSON feed is large and served
+  uncompressed, so its request has its own 45 s timeout and every other
+  request stays at 15 s. A stalled JSON transfer can hold the alerts up to
+  45 s, and they come back without awareness when it fails. (#77)
+
+### Added
+- `Alert.awareness: Option<MeteoAlarmAwareness>` carries MeteoAlarm's
+  awareness type and level, read from the v1 JSON feed and paired to the atom
+  entries by CAP identifier. `AwarenessType` follows MeteoAlarm's numbering,
+  1 through 13 with 11 unassigned, and `AwarenessLevel` runs green to red;
+  both are `#[non_exhaustive]` with `Unknown` for a number the crate doesn't
+  know. They classify an alert the same way in every country, where the
+  `event` wording doesn't. The level is separate from `severity`, which still
+  comes from the atom `cap:severity`. `awareness` is `None` for NWS, ECCC and
+  BOM, and for MeteoAlarm when the JSON feed couldn't be read or has no
+  warning with the alert's identifier. The new field breaks code that builds
+  an `Alert` with a struct literal. (#77)
+
+### Wire contract
+- `Alert`, including the one inside `AlertEntry` and `AlertReport`, carries
+  an always-present `awareness` key: `null` outside MeteoAlarm, and
+  `{"kind": "Fog", "level": "Yellow"}` in shape for MeteoAlarm. A payload
+  without the key still parses. (#77)
+- `AirQualityData.aqi`, `pm2_5`, `pm10`, `ozone`, `nitrogen_dioxide` and
+  `carbon_monoxide` are `null` when the provider sent no reading, with the key
+  present, and the category is `{"standard": "Us", "level": "Unknown"}`.
+  Populated payloads are unchanged. (#76)
+
 ## 0.14.0 — 2026-10-30
 
 ### Changed
