@@ -12,3 +12,4 @@ entities.json
 .claude/*
 graphify-out/
 tests/snapshots/*.snap.new
+/.planning/
